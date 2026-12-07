@@ -1,3 +1,4 @@
+--- FILE SHA: 4f36a3d2da4425c144ce52a195452e4e89855436 ---
 use std::{collections::HashMap, env, fs, process};
 
 #[derive(Clone, Debug)]
@@ -190,4 +191,89 @@ fn run() -> Result<(), String> {
 }
 fn main() {
     if let Err(error) = run() { eprintln!("OV error: {}", error); process::exit(1); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(source: &str) -> Result<Vec<Stmt>, String> {
+        let tokens = Lexer::new(source).scan()?;
+        Parser::new(tokens).parse()
+    }
+
+    fn eval_print(source: &str) -> Result<Value, String> {
+        let program = parse(source)?;
+        match program.first() {
+            Some(Stmt::Print(expr)) => evaluate(expr, &HashMap::new()),
+            _ => Err("expected print statement".into()),
+        }
+    }
+
+    #[test]
+    fn arithmetic_obeys_operator_precedence() {
+        assert!(matches!(eval_print("print(2 + 3 * 4);").unwrap(), Value::Number(n) if n == 14.0));
+    }
+
+    #[test]
+    fn parentheses_override_precedence() {
+        assert!(matches!(eval_print("print((2 + 3) * 4);").unwrap(), Value::Number(n) if n == 20.0));
+    }
+
+    #[test]
+    fn unary_minus_is_supported() {
+        assert!(matches!(eval_print("print(-5 + 2);").unwrap(), Value::Number(n) if n == -3.0));
+    }
+
+    #[test]
+    fn strings_can_be_concatenated() {
+        assert!(matches!(eval_print(r#"print("hello " + "OV");"#).unwrap(), Value::String(s) if s == "hello OV"));
+    }
+
+    #[test]
+    fn booleans_are_recognized() {
+        assert!(matches!(eval_print("print(true);").unwrap(), Value::Bool(true)));
+        assert!(matches!(eval_print("print(false);").unwrap(), Value::Bool(false)));
+    }
+
+    #[test]
+    fn division_by_zero_returns_an_error() {
+        assert_eq!(eval_print("print(10 / 0);").unwrap_err(), "division by zero");
+    }
+
+    #[test]
+    fn undefined_variables_return_an_error() {
+        assert!(eval_print("print(missing);").unwrap_err().contains("undefined variable"));
+    }
+
+    #[test]
+    fn mixed_operand_types_return_an_error() {
+        assert_eq!(eval_print(r#"print("value " + 2);"#).unwrap_err(), "operator type mismatch");
+    }
+
+    #[test]
+    fn unterminated_strings_are_rejected() {
+        assert!(Lexer::new(r#"print("unfinished);"#).scan().unwrap_err().contains("unterminated string"));
+    }
+
+    #[test]
+    fn invalid_characters_are_rejected() {
+        assert!(Lexer::new("print(@);").scan().unwrap_err().contains("unexpected character"));
+    }
+
+    #[test]
+    fn declarations_and_comments_parse() {
+        let program = parse("// comment\nlet answer = 40 + 2;\nprint(answer);").unwrap();
+        assert_eq!(program.len(), 2);
+    }
+
+    #[test]
+    fn missing_semicolon_is_rejected() {
+        assert!(parse("print(42)").unwrap_err().contains("expected ';'"));
+    }
+
+    #[test]
+    fn escaped_newline_is_preserved() {
+        assert!(matches!(eval_print(r#"print("a\nb");"#).unwrap(), Value::String(s) if s == "a\nb"));
+    }
 }
