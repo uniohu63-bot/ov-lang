@@ -3,7 +3,9 @@
 OV is an experimental programming language with `.ov` source files. It includes a Rust-hosted lexer, parser, stack-bytecode compiler, bytecode VM, local module importer, and a static browser editor frontend.
 
 ## Current features
-- Numbers, strings, booleans, variables, arithmetic and `print(...)`
+- Numbers, strings, booleans, variables, arrays, arithmetic and `print(...)`
+- Array literals and zero-based indexing, e.g. `let values = [4, 8, 15]; print(values[1]);`
+- Standard built-ins: `len`, `str`, `type`, `number`, `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`
 - Arithmetic operators: `+`, `-`, `*`, `/`, and modulo `%`
 - Stack-bytecode compilation and VM execution
 - Local `.ov` module imports using paths relative to the importing file

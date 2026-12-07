@@ -299,7 +299,7 @@ fn execute(program: &[Stmt]) -> Result<(), String> {
 }
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.4.0 (bytecode VM + modules + modulo)"); return Ok(()); }
+    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.5.0 (bytecode VM + modules + arrays + stdlib)"); return Ok(()); }
     if args.len() != 3 || !["run", "check", "bytecode"].contains(&args[1].as_str()) {
         return Err("usage: ovc run <file.ov> | ovc check <file.ov> | ovc bytecode <file.ov> | ovc --version".into());
     }

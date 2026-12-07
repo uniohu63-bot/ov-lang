@@ -24,7 +24,7 @@ footer{margin-top:28px;color:#62718a;font-size:11px;text-align:center}
 </style>
 </head>
 <body>
-<header class="top"><div class="brand"><div class="mark">OV</div><span>OV STUDIO</span></div><span class="tag">BROWSER EDITOR · v0.4.0</span></header>
+<header class="top"><div class="brand"><div class="mark">OV</div><span>OV STUDIO</span></div><span class="tag">BROWSER EDITOR · v0.5.0</span></header>
 <main>
 <section class="intro"><div><div class="eyebrow">Language workspace</div><h1>Build with OV.</h1><p class="sub">A lightweight experimental language with a Rust-hosted compiler and stack-bytecode VM. Edit source files in your browser, explore examples, and export <code>.ov</code> files.</p></div><div class="actions"><button id="copy">Copy code</button><button id="download" class="primary">Download .ov</button></div></section>
 <section class="workspace">
@@ -58,7 +58,7 @@ print(a % b);
 print((a - b) / b);'>Math operations<span>Precedence and modulo operator</span></button>
 </div>
 <div class="side-card"><h3>Compiler commands</h3><p class="info">Run the actual compiler from a terminal:<br><code>ovc run main.ov</code><br><code>ovc check main.ov</code><br><code>ovc bytecode main.ov</code></p></div>
-<div class="side-card"><h3>Implemented</h3><p class="info">Numbers · strings · booleans · variables · arithmetic · modulo · bytecode VM · local <code>.ov</code> imports.</p></div>
+<div class="side-card"><h3>Implemented</h3><p class="info">Numbers · strings · booleans · variables · arrays · standard built-ins · arithmetic · modulo · bytecode VM · local <code>.ov</code> imports.</p></div>
 </aside></section>
 <div class="output"><h3>Execution status</h3><p>This is the browser editor frontend. It edits, highlights, copies, and downloads OV source. It does not execute OV code in the browser; run exported files with the real <code>ovc</code> compiler.</p></div>
 <footer>OV is experimental software. Language features and compatibility are subject to change.</footer>

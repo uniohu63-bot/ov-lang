@@ -1,0 +1,7 @@
+// OV arrays and standard library
+let values = [4, 8, 15, 16, 23, 42];
+print(values[2]);
+print(len(values));
+print(sqrt(81));
+print(max(12, 7));
+print(type(values));

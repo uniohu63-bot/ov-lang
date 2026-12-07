@@ -1,6 +1,8 @@
 # OV language design and status
 
 ## Implemented
+- Array literals, zero-based indexing and bounds checks.
+- Standard built-ins: `len`, `str`, `type`, `number`, `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`.
 - Lexer, parser, expression compiler and stack-bytecode VM.
 - Number, string and boolean literals; variables and print statements.
 - Arithmetic operators `+`, `-`, `*`, `/`, and modulo `%` with standard precedence.
