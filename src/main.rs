@@ -1,3 +1,4 @@
+--- FILE SHA: be701517bf07d7831225ea212453ab1526a5f528 ---
 --- FILE SHA: 0063576cdd7e28f01b70818208a9140c9744d582 ---
 use std::{collections::{HashMap, HashSet}, env, fs, path::{Path, PathBuf}, process};
 
@@ -257,7 +258,7 @@ fn execute(program: &[Stmt]) -> Result<(), String> {
 }
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.2.0 (bytecode VM)"); return Ok(()); }
+    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.3.0 (bytecode VM + modules)"); return Ok(()); }
     if args.len() != 3 || !["run", "check", "bytecode"].contains(&args[1].as_str()) {
         return Err("usage: ovc run <file.ov> | ovc check <file.ov> | ovc bytecode <file.ov> | ovc --version".into());
     }
@@ -328,7 +329,7 @@ mod tests {
         assert_eq!(eval_print(r#"print("a\nb");"#).unwrap(), Value::String("a\nb".into()));
     }
     #[test] fn import_statements_are_parsed() {
-        let program = parse("import \\\"math.ov\\\";").unwrap();
+        let program = parse("import \\"math.ov\\";").unwrap();
         assert!(matches!(program.first(), Some(Stmt::Import(path)) if path == "math.ov"));
     }
     #[test] fn compiler_emits_halt_instruction() {
