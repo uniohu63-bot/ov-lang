@@ -1,9 +1,10 @@
-use std::{collections::HashMap, env, fs, process};
+--- FILE SHA: 0063576cdd7e28f01b70818208a9140c9744d582 ---
+use std::{collections::{HashMap, HashSet}, env, fs, path::{Path, PathBuf}, process};
 
 #[derive(Clone, Debug)]
 enum Kind {
     Number(f64), String(String), Ident(String),
-    Let, Print, True, False, Plus, Minus, Star, Slash, Equal,
+    Let, Import, Print, True, False, Plus, Minus, Star, Slash, Equal,
     LeftParen, RightParen, Semicolon, Eof,
 }
 #[derive(Clone, Debug)]
@@ -55,7 +56,7 @@ impl Lexer {
                 let start = self.current - 1;
                 while self.peek().is_ascii_alphanumeric() || self.peek() == '_' { self.advance(); }
                 let word: String = self.chars[start..self.current].iter().collect();
-                self.add(match word.as_str() { "let" => Kind::Let, "print" => Kind::Print, "true" => Kind::True, "false" => Kind::False, _ => Kind::Ident(word) });
+                self.add(match word.as_str() { "let" => Kind::Let, "import" => Kind::Import, "print" => Kind::Print, "true" => Kind::True, "false" => Kind::False, _ => Kind::Ident(word) });
             },
             _ => return Err(format!("line {}: unexpected character '{}'", self.line, c)),
         }
@@ -66,7 +67,7 @@ impl Lexer {
 #[derive(Clone, Debug)]
 enum Expr { Number(f64), String(String), Bool(bool), Variable(String), Negate(Box<Expr>), Binary(Box<Expr>, Kind, Box<Expr>) }
 #[derive(Clone, Debug)]
-enum Stmt { Let(String, Expr), Print(Expr), Expression(Expr) }
+enum Stmt { Import(String), Let(String, Expr), Print(Expr), Expression(Expr) }
 
 struct Parser { tokens: Vec<Token>, current: usize }
 impl Parser {
@@ -77,6 +78,11 @@ impl Parser {
         Ok(statements)
     }
     fn statement(&mut self) -> Result<Stmt, String> {
+        if self.take(|k| matches!(k, Kind::Import)) {
+            let path = match self.advance().kind.clone() { Kind::String(path) => path, _ => return self.error("expected quoted module path after import") };
+            self.expect(|k| matches!(k, Kind::Semicolon), "expected ';' after import")?;
+            return Ok(Stmt::Import(path));
+        }
         if self.take(|k| matches!(k, Kind::Let)) {
             let name = match self.advance().kind.clone() { Kind::Ident(s) => s, _ => return self.error("expected variable name") };
             self.expect(|k| matches!(k, Kind::Equal), "expected '=' after variable name")?;
@@ -172,6 +178,7 @@ fn compile(program: &[Stmt]) -> Vec<Instruction> {
     let mut code = Vec::new();
     for statement in program {
         match statement {
+            Stmt::Import(_) => {},
             Stmt::Let(name, expr) => { compile_expr(expr, &mut code); code.push(Instruction::Store(name.clone())); }
             Stmt::Print(expr) => { compile_expr(expr, &mut code); code.push(Instruction::Print); }
             Stmt::Expression(expr) => { compile_expr(expr, &mut code); code.push(Instruction::Pop); }
@@ -222,6 +229,27 @@ fn run_bytecode(code: &[Instruction]) -> Result<Vec<Value>, String> {
 fn disassemble(code: &[Instruction]) -> String {
     code.iter().enumerate().map(|(i, instruction)| format!("{:04} {:?}", i, instruction)).collect::<Vec<_>>().join("\n")
 }
+fn load_modules(path: &Path, visited: &mut HashSet<PathBuf>) -> Result<Vec<Stmt>, String> {
+    let canonical = fs::canonicalize(path).map_err(|e| format!("cannot resolve module '{}': {}", path.display(), e))?;
+    if !visited.insert(canonical.clone()) { return Ok(Vec::new()); }
+    let source = fs::read_to_string(&canonical).map_err(|e| format!("cannot read '{}': {}", canonical.display(), e))?;
+    let tokens = Lexer::new(&source).scan().map_err(|e| format!("{}: {}", canonical.display(), e))?;
+    let parsed = Parser::new(tokens).parse().map_err(|e| format!("{}: {}", canonical.display(), e))?;
+    let mut expanded = Vec::new();
+    for statement in parsed {
+        match statement {
+            Stmt::Import(module) => {
+                let module_path = canonical.parent().unwrap_or(Path::new(".")).join(&module);
+                if module_path.extension().and_then(|x| x.to_str()) != Some("ov") {
+                    return Err(format!("{}: imported modules must use the .ov extension", module_path.display()));
+                }
+                expanded.extend(load_modules(&module_path, visited)?);
+            }
+            other => expanded.push(other),
+        }
+    }
+    Ok(expanded)
+}
 fn execute(program: &[Stmt]) -> Result<(), String> {
     let code = compile(program);
     for value in run_bytecode(&code)? { println!("{}", value); }
@@ -233,9 +261,7 @@ fn run() -> Result<(), String> {
     if args.len() != 3 || !["run", "check", "bytecode"].contains(&args[1].as_str()) {
         return Err("usage: ovc run <file.ov> | ovc check <file.ov> | ovc bytecode <file.ov> | ovc --version".into());
     }
-    let source = fs::read_to_string(&args[2]).map_err(|e| format!("cannot read '{}': {}", args[2], e))?;
-    let tokens = Lexer::new(&source).scan()?;
-    let program = Parser::new(tokens).parse()?;
+    let program = load_modules(Path::new(&args[2]), &mut HashSet::new())?;
     match args[1].as_str() {
         "run" => execute(&program)?,
         "check" => println!("OK: {} parsed successfully", args[2]),
@@ -300,6 +326,10 @@ mod tests {
     }
     #[test] fn escaped_newline_is_preserved() {
         assert_eq!(eval_print(r#"print("a\nb");"#).unwrap(), Value::String("a\nb".into()));
+    }
+    #[test] fn import_statements_are_parsed() {
+        let program = parse("import \\\"math.ov\\\";").unwrap();
+        assert!(matches!(program.first(), Some(Stmt::Import(path)) if path == "math.ov"));
     }
     #[test] fn compiler_emits_halt_instruction() {
         let code = compile(&parse("print(1);").unwrap());

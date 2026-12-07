@@ -1,29 +1,31 @@
 # OV language design and status
 
-## Current implementation
-- Rust-hosted lexer and parser for literals, variables, arithmetic, and print statements.
-- Stack-bytecode compiler with constant, load/store, arithmetic, print, pop, and halt instructions.
-- Bytecode virtual machine with runtime checks for missing variables, invalid operand types, and division by zero.
-- `ovc run` compiles source into bytecode in memory and executes it.
-- `ovc bytecode` prints a readable instruction listing. It is currently a diagnostic listing, not a serialized executable format.
+## Implemented
+- Lexer, parser, expression compiler and stack-bytecode VM.
+- Local module imports: `import "relative/path.ov";`.
+- Module paths resolve relative to the importing file.
+- Each canonical module path is loaded at most once per compilation.
+- Import cycles terminate by skipping an already visited module.
+- Imported top-level statements are expanded at the import position.
 
-## Design priorities
-1. Keep the runtime small and avoid mandatory GPU use.
-2. Prefer predictable behavior and explicit errors.
-3. Measure startup time, CPU, peak memory, and allocations independently.
-4. Define semantics and tests before optimization.
-5. Support portable builds, including Android, after CI validation.
+## Current module limitations
+- Only local `.ov` source modules are supported.
+- Imports do not yet provide namespaces or exported symbols.
+- Function declarations are not implemented.
+- No remote registry or dependency lockfile exists.
+- Foreign-language libraries require explicit native/FFI bindings and are not automatically compatible.
 
 ## Roadmap
-- [x] Lexer, parser, basic evaluator prototype
-- [x] Stack-bytecode compiler and VM for current language subset
-- [ ] Persisted, versioned bytecode format and loader
-- [ ] Automated integration and fuzz testing
-- [ ] Functions, lexical scopes, and control flow
-- [ ] Static type checker
-- [ ] Bytecode optimizer
+- [x] Lexer, parser and basic evaluator
+- [x] Stack-bytecode compiler and VM
+- [x] Local OV module imports
+- [ ] Functions, lexical scopes and control flow
+- [ ] Namespaces and public exports
+- [ ] Package manifest, dependency resolver and lockfile
+- [ ] Standard library
+- [ ] Native C ABI / FFI and bindings for selected ecosystems
+- [ ] Static type checker and bytecode optimizer
 - [ ] Native code backend
-- [ ] Standard library and HTTP client
 - [ ] Android release builds and resource benchmarks
 
-OV does not yet guarantee memory safety, native compilation, or performance superiority over other languages.
+Performance, memory safety and compatibility guarantees require dedicated testing.

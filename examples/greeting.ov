@@ -1,0 +1,3 @@
+// Imported module statements run at the import position.
+let greeting = "Hello from an imported OV module";
+print(greeting);

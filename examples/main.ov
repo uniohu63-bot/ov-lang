@@ -1,6 +1,4 @@
-// First OV program
-let name = "OV";
+// Import local OV modules relative to this file.
+import "greeting.ov";
 let result = 20 + 22;
-
-print("Hello from " + name);
 print(result);
