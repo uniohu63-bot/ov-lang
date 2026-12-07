@@ -1,11 +1,9 @@
---- FILE SHA: be701517bf07d7831225ea212453ab1526a5f528 ---
---- FILE SHA: 0063576cdd7e28f01b70818208a9140c9744d582 ---
 use std::{collections::{HashMap, HashSet}, env, fs, path::{Path, PathBuf}, process};
 
 #[derive(Clone, Debug)]
 enum Kind {
     Number(f64), String(String), Ident(String),
-    Let, Import, Print, True, False, Plus, Minus, Star, Slash, Equal,
+    Let, Import, Print, True, False, Plus, Minus, Star, Slash, Percent, Equal,
     LeftParen, RightParen, Semicolon, Eof,
 }
 #[derive(Clone, Debug)]
@@ -29,7 +27,7 @@ impl Lexer {
             ' ' | '\r' | '\t' => {},
             '\n' => self.line += 1,
             '+' => self.add(Kind::Plus), '-' => self.add(Kind::Minus),
-            '*' => self.add(Kind::Star),
+            '*' => self.add(Kind::Star), '%' => self.add(Kind::Percent),
             '/' => if self.peek() == '/' { while self.peek() != '\n' && self.peek() != '\0' { self.advance(); } } else { self.add(Kind::Slash); },
             '=' => self.add(Kind::Equal),
             '(' => self.add(Kind::LeftParen), ')' => self.add(Kind::RightParen), ';' => self.add(Kind::Semicolon),
@@ -107,7 +105,7 @@ impl Parser {
         loop {
             let (precedence, op) = match self.peek() {
                 Kind::Plus => (1, Kind::Plus), Kind::Minus => (1, Kind::Minus),
-                Kind::Star => (2, Kind::Star), Kind::Slash => (2, Kind::Slash), _ => break,
+                Kind::Star => (2, Kind::Star), Kind::Slash => (2, Kind::Slash), Kind::Percent => (2, Kind::Percent), _ => break,
             };
             if precedence < min_precedence { break; }
             self.advance();
@@ -155,7 +153,7 @@ impl std::fmt::Display for Value {
 #[derive(Clone, Debug)]
 enum Instruction {
     Constant(Value), Load(String), Store(String),
-    Add, Subtract, Multiply, Divide, Negate, Print, Pop, Halt,
+    Add, Subtract, Multiply, Divide, Modulo, Negate, Print, Pop, Halt,
 }
 fn compile_expr(expr: &Expr, code: &mut Vec<Instruction>) {
     match expr {
@@ -169,7 +167,7 @@ fn compile_expr(expr: &Expr, code: &mut Vec<Instruction>) {
             compile_expr(right, code);
             code.push(match op {
                 Kind::Plus => Instruction::Add, Kind::Minus => Instruction::Subtract,
-                Kind::Star => Instruction::Multiply, Kind::Slash => Instruction::Divide,
+                Kind::Star => Instruction::Multiply, Kind::Slash => Instruction::Divide, Kind::Percent => Instruction::Modulo,
                 _ => unreachable!("parser only creates arithmetic binary expressions"),
             });
         }
@@ -193,6 +191,8 @@ fn apply_binary(left: Value, instruction: &Instruction, right: Value) -> Result<
         (Value::Number(x), Instruction::Add, Value::Number(y)) => Ok(Value::Number(x + y)),
         (Value::Number(x), Instruction::Subtract, Value::Number(y)) => Ok(Value::Number(x - y)),
         (Value::Number(x), Instruction::Multiply, Value::Number(y)) => Ok(Value::Number(x * y)),
+        (Value::Number(_), Instruction::Modulo, Value::Number(y)) if y == 0.0 => Err("modulo by zero".into()),
+        (Value::Number(x), Instruction::Modulo, Value::Number(y)) => Ok(Value::Number(x % y)),
         (Value::Number(_), Instruction::Divide, Value::Number(y)) if y == 0.0 => Err("division by zero".into()),
         (Value::Number(x), Instruction::Divide, Value::Number(y)) => Ok(Value::Number(x / y)),
         (Value::String(x), Instruction::Add, Value::String(y)) => Ok(Value::String(x + &y)),
@@ -211,7 +211,7 @@ fn run_bytecode(code: &[Instruction]) -> Result<Vec<Value>, String> {
                 let value = stack.pop().ok_or("bytecode stack underflow")?;
                 variables.insert(name.clone(), value);
             }
-            Instruction::Add | Instruction::Subtract | Instruction::Multiply | Instruction::Divide => {
+            Instruction::Add | Instruction::Subtract | Instruction::Multiply | Instruction::Divide | Instruction::Modulo => {
                 let right = stack.pop().ok_or("bytecode stack underflow")?;
                 let left = stack.pop().ok_or("bytecode stack underflow")?;
                 stack.push(apply_binary(left, instruction, right)?);
@@ -258,7 +258,7 @@ fn execute(program: &[Stmt]) -> Result<(), String> {
 }
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.3.0 (bytecode VM + modules)"); return Ok(()); }
+    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.4.0 (bytecode VM + modules + modulo)"); return Ok(()); }
     if args.len() != 3 || !["run", "check", "bytecode"].contains(&args[1].as_str()) {
         return Err("usage: ovc run <file.ov> | ovc check <file.ov> | ovc bytecode <file.ov> | ovc --version".into());
     }
@@ -329,8 +329,14 @@ mod tests {
         assert_eq!(eval_print(r#"print("a\nb");"#).unwrap(), Value::String("a\nb".into()));
     }
     #[test] fn import_statements_are_parsed() {
-        let program = parse("import \\"math.ov\\";").unwrap();
+        let program = parse(r#"import "math.ov";"#).unwrap();
         assert!(matches!(program.first(), Some(Stmt::Import(path)) if path == "math.ov"));
+    }
+    #[test] fn modulo_operator_works_with_arithmetic_precedence() {
+        assert_eq!(eval_print("print(17 % 5 + 2 * 3);").unwrap(), Value::Number(8.0));
+    }
+    #[test] fn modulo_by_zero_returns_an_error() {
+        assert_eq!(eval_print("print(9 % 0);").unwrap_err(), "modulo by zero");
     }
     #[test] fn compiler_emits_halt_instruction() {
         let code = compile(&parse("print(1);").unwrap());

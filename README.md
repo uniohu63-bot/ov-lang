@@ -1,24 +1,19 @@
 # OV
 
-OV is an experimental programming language with `.ov` source files. It includes a Rust-hosted lexer, parser, stack-bytecode compiler, bytecode VM, and a local module importer.
+OV is an experimental programming language with `.ov` source files. It includes a Rust-hosted lexer, parser, stack-bytecode compiler, bytecode VM, local module importer, and a static browser editor frontend.
 
 ## Current features
-- Numbers, strings, booleans, variables, arithmetic and print
+- Numbers, strings, booleans, variables, arithmetic and `print(...)`
+- Arithmetic operators: `+`, `-`, `*`, `/`, and modulo `%`
 - Stack-bytecode compilation and VM execution
 - Local `.ov` module imports using paths relative to the importing file
-- Duplicate module imports are loaded once; circular import re-entry is safely skipped
+- Duplicate module imports are loaded once; circular import re-entry is skipped
 - Bytecode listing with `ovc bytecode`
-- Runtime errors for undefined variables, type mismatches and division by zero
+- Runtime errors for undefined variables, type mismatches, division by zero and modulo by zero
+- Browser editor in `frontend/index.html`: syntax-colored source view, line numbers, sample snippets, copy and `.ov` download
 
-## Module example
-
-`main.ov`:
-```ov
-import "math_utils.ov";
-print(double(21));
-```
-
-Note: module imports currently include top-level statements in order. Function declarations and exported names are not implemented yet, so this example documents the intended future API, not syntax supported by the current compiler. For now, imported files can contain executable top-level `let` and `print` statements.
+## Browser editor
+Open `frontend/index.html` in a modern browser, or publish the `frontend/` directory as a static site. It is an editor frontend only; it does not claim to execute OV in the browser. Use the real compiler to run code.
 
 ## Build and run
 ```sh
@@ -28,7 +23,16 @@ cargo build --release
 ./target/release/ovc bytecode examples/main.ov
 ```
 
-## Library compatibility
-The current importer supports local OV source modules only. It does not load Python, Rust, C, JavaScript, or other ecosystems' packages. Native bindings and a package manager are future milestones.
+## Module example
+```ov
+import "greeting.ov";
+let answer = 6 * 7;
+print(answer);
+```
 
-OV is experimental. Native machine-code compilation, a static type checker, and performance superiority over other languages are not currently claimed.
+Imports currently expand top-level statements in order. Function declarations and exported names are not implemented yet.
+
+## Library compatibility
+The importer supports local OV source modules only. Python, Rust, C, JavaScript, and other ecosystems' packages require explicit bindings or interoperability layers; they are not automatically compatible.
+
+OV is experimental. Native machine-code compilation, a static type checker, and performance superiority over other languages are not claimed.

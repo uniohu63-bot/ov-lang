@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d18">
+<title>OV Studio — Browser Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#090d18;--panel:#101827;--panel2:#0c1422;--line:#202c40;--muted:#8492a8;--text:#e7edf7;--blue:#75a7ff;--green:#6ee7b7}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -20%,#1b3155 0,transparent 38%),var(--bg);color:var(--text);font-family:Manrope,system-ui,sans-serif;min-height:100vh}
+.top{height:68px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#090d18dd;position:sticky;top:0;z-index:3;backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.12em}.mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#8bb8ff,#4168b6);display:grid;place-items:center;color:#07101f;font-weight:900;letter-spacing:0}.tag{font-size:11px;color:var(--muted);letter-spacing:.08em;border:1px solid var(--line);padding:6px 9px;border-radius:20px}
+main{max-width:1440px;margin:auto;padding:34px 28px 60px}.intro{display:flex;justify-content:space-between;align-items:end;margin-bottom:24px;gap:20px}.eyebrow{color:var(--blue);font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}h1{font-size:clamp(27px,4vw,42px);letter-spacing:-.05em;margin:8px 0} .sub{color:var(--muted);font-size:14px;max-width:650px;line-height:1.7}.actions{display:flex;gap:9px;flex-wrap:wrap}
+button,.file-select{border:1px solid var(--line);background:#152238;color:var(--text);border-radius:9px;padding:10px 14px;font:600 12px Manrope;cursor:pointer}button:hover{border-color:#5f8ed8;background:#1b2d49}.primary{background:#6d9ff2;color:#081323;border-color:#6d9ff2}.primary:hover{background:#8bb5ff}.workspace{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:16px}
+.editor-card,.side-card{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#111b2b,#0e1725);overflow:hidden}.bar{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 15px;border-bottom:1px solid var(--line);background:#111a29}.file{font:12px 'DM Mono',monospace;color:#cbd6e7;display:flex;align-items:center;gap:9px}.dot{width:8px;height:8px;border-radius:50%;background:#8bb5ff}.bar small{color:var(--muted);font-size:11px}.editor-wrap{display:grid;grid-template-columns:48px minmax(0,1fr);height:490px;background:#0b1220}.gutter{padding:17px 12px;text-align:right;color:#52627b;font:13px/1.8 'DM Mono',monospace;white-space:pre;overflow:hidden;user-select:none;border-right:1px solid #18243a}.code-area{position:relative;overflow:hidden}.code-area textarea,.code-area pre{position:absolute;inset:0;margin:0;padding:17px 18px;border:0;width:100%;height:100%;font:13px/1.8 'DM Mono',monospace;tab-size:4;white-space:pre;overflow:auto}.code-area textarea{resize:none;background:transparent;color:transparent;caret-color:#fff;outline:none;z-index:2;-webkit-text-fill-color:transparent}.code-area pre{pointer-events:none;background:transparent!important}.code-area code{font:inherit!important;text-shadow:none!important}.status{display:flex;justify-content:space-between;padding:10px 15px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}.status strong{color:var(--green);font-weight:600}
+.side{display:flex;flex-direction:column;gap:14px}.side-card{padding:17px}.side-card h3{font-size:12px;text-transform:uppercase;letter-spacing:.13em;margin:0 0 14px;color:#b8c7dc}.sample{display:block;width:100%;text-align:left;background:transparent;border:1px solid transparent;padding:10px;border-radius:8px;color:#d7e1f0;margin:3px 0}.sample:hover{background:#17253a;border-color:#293c59}.sample span{display:block;color:var(--muted);font-size:10px;margin-top:3px;font-weight:400}.info{color:var(--muted);font-size:12px;line-height:1.7}.info code{color:#a9c7ff;font-family:'DM Mono',monospace}.output{margin-top:16px;border:1px solid var(--line);border-radius:12px;background:#0d1523;padding:15px}.output h3{margin:0 0 8px;font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:#aab8cc}.output p{font-size:12px;color:var(--muted);line-height:1.7;margin:0}.output code{color:#a9c7ff;font-family:'DM Mono',monospace}
+footer{margin-top:28px;color:#62718a;font-size:11px;text-align:center}
+@media(max-width:850px){.workspace{grid-template-columns:1fr}.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.intro{align-items:start;flex-direction:column}.editor-wrap{height:430px}}
+@media(max-width:520px){.top{padding:0 16px}main{padding:25px 14px 40px}.side{grid-template-columns:1fr}.actions{width:100%}.actions button{flex:1}.editor-wrap{height:390px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand"><div class="mark">OV</div><span>OV STUDIO</span></div><span class="tag">BROWSER EDITOR · v0.4.0</span></header>
+<main>
+<section class="intro"><div><div class="eyebrow">Language workspace</div><h1>Build with OV.</h1><p class="sub">A lightweight experimental language with a Rust-hosted compiler and stack-bytecode VM. Edit source files in your browser, explore examples, and export <code>.ov</code> files.</p></div><div class="actions"><button id="copy">Copy code</button><button id="download" class="primary">Download .ov</button></div></section>
+<section class="workspace">
+<div class="editor-card"><div class="bar"><div class="file"><span class="dot"></span><span id="filename">main.ov</span></div><small>OV SOURCE</small></div>
+<div class="editor-wrap"><div class="gutter" id="gutter">1</div><div class="code-area"><textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="OV source editor">// OV quick start
+let total = 17 % 5 + 2 * 3;
+let greeting = "Hello from OV";
+print(greeting);
+print(total);
+</textarea><pre aria-hidden="true"><code id="highlight" class="language-rust"></code></pre></div></div>
+<div class="status"><span><strong>●</strong> Editor ready</span><span id="stats">5 lines · 0 chars</span></div></div>
+<aside class="side">
+<div class="side-card"><h3>Examples</h3>
+<button class="sample" data-file="main.ov" data-code='// OV quick start
+let total = 17 % 5 + 2 * 3;
+let greeting = "Hello from OV";
+print(greeting);
+print(total);'>Quick start<span>Variables, modulo, arithmetic</span></button>
+<button class="sample" data-file="strings.ov" data-code='let first = "OV";
+let second = " Studio";
+print(first + second);
+print(true);'>Strings & booleans<span>Concatenation and boolean values</span></button>
+<button class="sample" data-file="modules.ov" data-code='// In main.ov:
+import "greeting.ov";
+let answer = 6 * 7;
+print(answer);'>Local modules<span>Import another .ov file</span></button>
+<button class="sample" data-file="math.ov" data-code='let a = 25;
+let b = 4;
+print(a + b);
+print(a % b);
+print((a - b) / b);'>Math operations<span>Precedence and modulo operator</span></button>
+</div>
+<div class="side-card"><h3>Compiler commands</h3><p class="info">Run the actual compiler from a terminal:<br><code>ovc run main.ov</code><br><code>ovc check main.ov</code><br><code>ovc bytecode main.ov</code></p></div>
+<div class="side-card"><h3>Implemented</h3><p class="info">Numbers · strings · booleans · variables · arithmetic · modulo · bytecode VM · local <code>.ov</code> imports.</p></div>
+</aside></section>
+<div class="output"><h3>Execution status</h3><p>This is the browser editor frontend. It edits, highlights, copies, and downloads OV source. It does not execute OV code in the browser; run exported files with the real <code>ovc</code> compiler.</p></div>
+<footer>OV is experimental software. Language features and compatibility are subject to change.</footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script>
+const editor=document.getElementById('editor'),highlight=document.getElementById('highlight'),gutter=document.getElementById('gutter'),stats=document.getElementById('stats'),filename=document.getElementById('filename');
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function paint(){const value=editor.value;const safe=escapeHtml(value)+'\n';highlight.innerHTML=safe.replace(/\b(let|import|print|true|false)\b/g,'<span class="token keyword">$1</span>').replace(/(&quot;.*?&quot;)/g,'<span class="token string">$1</span>').replace(/\b(\d+(?:\.\d+)?)\b/g,'<span class="token number">$1</span>').replace(/(\/\/.*)/g,'<span class="token comment">$1</span>');const count=value.split('\n').length;gutter.textContent=Array.from({length:count},(_,i)=>i+1).join('\n');stats.textContent=count+' lines · '+value.length+' chars';}
+editor.addEventListener('input',paint);editor.addEventListener('scroll',()=>{highlight.parentElement.scrollTop=editor.scrollTop;highlight.parentElement.scrollLeft=editor.scrollLeft;gutter.scrollTop=editor.scrollTop});
+document.querySelectorAll('.sample').forEach(btn=>btn.addEventListener('click',()=>{editor.value=btn.dataset.code;filename.textContent=btn.dataset.file;paint()}));
+document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(editor.value);document.getElementById('copy').textContent='Copied';setTimeout(()=>document.getElementById('copy').textContent='Copy code',1200)}catch(e){document.getElementById('copy').textContent='Copy unavailable'}});
+document.getElementById('download').addEventListener('click',()=>{const blob=new Blob([editor.value],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename.textContent.endsWith('.ov')?filename.textContent:'main.ov';a.click();URL.revokeObjectURL(url)});
+paint();
+</script>
+</body></html>
