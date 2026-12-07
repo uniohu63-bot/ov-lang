@@ -103,6 +103,24 @@ impl Parser {
     fn expression(&mut self, min_precedence: u8) -> Result<Expr, String> {
         let mut left = self.prefix()?;
         loop {
+            if min_precedence == 0 {
+                if self.take(|k| matches!(k, Kind::LeftBracket)) {
+                    let index = self.expression(0)?;
+                    self.expect(|k| matches!(k, Kind::RightBracket), "expected ']' after index")?;
+                    left = Expr::Index(Box::new(left), Box::new(index));
+                    continue;
+                }
+                if self.take(|k| matches!(k, Kind::LeftParen)) {
+                    let name = match left { Expr::Variable(name) => name, _ => return self.error("only named functions can be called") };
+                    let mut args = Vec::new();
+                    if !matches!(self.peek(), Kind::RightParen) {
+                        loop { args.push(self.expression(0)?); if !self.take(|k| matches!(k, Kind::Comma)) { break; } }
+                    }
+                    self.expect(|k| matches!(k, Kind::RightParen), "expected ')' after arguments")?;
+                    left = Expr::Call(name, args);
+                    continue;
+                }
+            }
             let (precedence, op) = match self.peek() {
                 Kind::Plus => (1, Kind::Plus), Kind::Minus => (1, Kind::Minus),
                 Kind::Star => (2, Kind::Star), Kind::Slash => (2, Kind::Slash), Kind::Percent => (2, Kind::Percent), _ => break,
@@ -121,6 +139,7 @@ impl Parser {
             Kind::String(s) => Ok(Expr::String(s)),
             Kind::True => Ok(Expr::Bool(true)), Kind::False => Ok(Expr::Bool(false)),
             Kind::Ident(s) => Ok(Expr::Variable(s)),
+            Kind::LeftBracket => { let mut items = Vec::new(); if !matches!(self.peek(), Kind::RightBracket) { loop { items.push(self.expression(0)?); if !self.take(|k| matches!(k, Kind::Comma)) { break; } } } self.expect(|k| matches!(k, Kind::RightBracket), "expected ']' after array items")?; Ok(Expr::Array(items)) },
             Kind::Minus => Ok(Expr::Negate(Box::new(self.expression(3)?))),
             Kind::LeftParen => { let e = self.expression(0)?; self.expect(|k| matches!(k, Kind::RightParen), "expected ')'")?; Ok(e) },
             _ => Err(format!("line {}: expected expression", token.line)),
@@ -161,6 +180,9 @@ fn compile_expr(expr: &Expr, code: &mut Vec<Instruction>) {
         Expr::String(s) => code.push(Instruction::Constant(Value::String(s.clone()))),
         Expr::Bool(b) => code.push(Instruction::Constant(Value::Bool(*b))),
         Expr::Variable(name) => code.push(Instruction::Load(name.clone())),
+        Expr::Array(items) => { for item in items { compile_expr(item, code); } code.push(Instruction::BuildArray(items.len())); },
+        Expr::Index(array, index) => { compile_expr(array, code); compile_expr(index, code); code.push(Instruction::Index); },
+        Expr::Call(name, args) => { for arg in args { compile_expr(arg, code); } code.push(Instruction::CallBuiltin(name.clone(), args.len())); },
         Expr::Negate(inner) => { compile_expr(inner, code); code.push(Instruction::Negate); }
         Expr::Binary(left, op, right) => {
             compile_expr(left, code);
