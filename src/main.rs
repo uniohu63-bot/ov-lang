@@ -103,7 +103,7 @@ impl Parser {
     fn expression(&mut self, min_precedence: u8) -> Result<Expr, String> {
         let mut left = self.prefix()?;
         loop {
-            if min_precedence == 0 {
+            {
                 if self.take(|k| matches!(k, Kind::LeftBracket)) {
                     let index = self.expression(0)?;
                     self.expect(|k| matches!(k, Kind::RightBracket), "expected ']' after index")?;
@@ -181,9 +181,6 @@ fn compile_expr(expr: &Expr, code: &mut Vec<Instruction>) {
         Expr::String(s) => code.push(Instruction::Constant(Value::String(s.clone()))),
         Expr::Bool(b) => code.push(Instruction::Constant(Value::Bool(*b))),
         Expr::Variable(name) => code.push(Instruction::Load(name.clone())),
-        Expr::Array(items) => { for item in items { compile_expr(item, code); } code.push(Instruction::BuildArray(items.len())); },
-        Expr::Index(array, index) => { compile_expr(array, code); compile_expr(index, code); code.push(Instruction::Index); },
-        Expr::Call(name, args) => { for arg in args { compile_expr(arg, code); } code.push(Instruction::CallBuiltin(name.clone(), args.len())); },
         Expr::Array(items) => { for item in items { compile_expr(item, code); } code.push(Instruction::BuildArray(items.len())); },
         Expr::Index(array, index) => { compile_expr(array, code); compile_expr(index, code); code.push(Instruction::Index); },
         Expr::Call(name, args) => { for arg in args { compile_expr(arg, code); } code.push(Instruction::CallBuiltin(name.clone(), args.len())); },
