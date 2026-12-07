@@ -4,7 +4,7 @@ use std::{collections::{HashMap, HashSet}, env, fs, path::{Path, PathBuf}, proce
 enum Kind {
     Number(f64), String(String), Ident(String),
     Let, Import, Print, True, False, Plus, Minus, Star, Slash, Percent, Equal,
-    LeftParen, RightParen, Semicolon, Eof,
+    LeftParen, RightParen, LeftBracket, RightBracket, Comma, Semicolon, Eof,
 }
 #[derive(Clone, Debug)]
 struct Token { kind: Kind, line: usize }
@@ -30,7 +30,7 @@ impl Lexer {
             '*' => self.add(Kind::Star), '%' => self.add(Kind::Percent),
             '/' => if self.peek() == '/' { while self.peek() != '\n' && self.peek() != '\0' { self.advance(); } } else { self.add(Kind::Slash); },
             '=' => self.add(Kind::Equal),
-            '(' => self.add(Kind::LeftParen), ')' => self.add(Kind::RightParen), ';' => self.add(Kind::Semicolon),
+            '(' => self.add(Kind::LeftParen), ')' => self.add(Kind::RightParen), '[' => self.add(Kind::LeftBracket), ']' => self.add(Kind::RightBracket), ',' => self.add(Kind::Comma), ';' => self.add(Kind::Semicolon),
             '"' => {
                 let mut value = String::new();
                 while self.peek() != '"' && self.peek() != '\0' {
@@ -64,7 +64,7 @@ impl Lexer {
 }
 
 #[derive(Clone, Debug)]
-enum Expr { Number(f64), String(String), Bool(bool), Variable(String), Negate(Box<Expr>), Binary(Box<Expr>, Kind, Box<Expr>) }
+enum Expr { Number(f64), String(String), Bool(bool), Variable(String), Array(Vec<Expr>), Index(Box<Expr>, Box<Expr>), Call(String, Vec<Expr>), Negate(Box<Expr>), Binary(Box<Expr>, Kind, Box<Expr>) }
 #[derive(Clone, Debug)]
 enum Stmt { Import(String), Let(String, Expr), Print(Expr), Expression(Expr) }
 
@@ -137,7 +137,7 @@ impl Parser {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Value { Number(f64), String(String), Bool(bool) }
+enum Value { Number(f64), String(String), Bool(bool), Array(Vec<Value>) }
 impl std::fmt::Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -153,7 +153,7 @@ impl std::fmt::Display for Value {
 #[derive(Clone, Debug)]
 enum Instruction {
     Constant(Value), Load(String), Store(String),
-    Add, Subtract, Multiply, Divide, Modulo, Negate, Print, Pop, Halt,
+    Add, Subtract, Multiply, Divide, Modulo, Negate, BuildArray(usize), Index, CallBuiltin(String, usize), Print, Pop, Halt,
 }
 fn compile_expr(expr: &Expr, code: &mut Vec<Instruction>) {
     match expr {
