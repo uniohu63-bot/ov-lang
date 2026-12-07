@@ -1,4 +1,3 @@
---- FILE SHA: 4f36a3d2da4425c144ce52a195452e4e89855436 ---
 use std::{collections::HashMap, env, fs, process};
 
 #[derive(Clone, Debug)]
@@ -132,7 +131,7 @@ impl Parser {
     fn error<T>(&self, message: &str) -> Result<T, String> { Err(format!("line {}: {}", self.tokens[self.current].line, message)) }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Value { Number(f64), String(String), Bool(bool) }
 impl std::fmt::Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -144,49 +143,105 @@ impl std::fmt::Display for Value {
         }
     }
 }
-fn evaluate(expr: &Expr, vars: &HashMap<String, Value>) -> Result<Value, String> {
+
+// OV bytecode instruction set. The compiler emits stack-machine instructions.
+#[derive(Clone, Debug)]
+enum Instruction {
+    Constant(Value), Load(String), Store(String),
+    Add, Subtract, Multiply, Divide, Negate, Print, Pop, Halt,
+}
+fn compile_expr(expr: &Expr, code: &mut Vec<Instruction>) {
     match expr {
-        Expr::Number(n) => Ok(Value::Number(*n)),
-        Expr::String(s) => Ok(Value::String(s.clone())),
-        Expr::Bool(b) => Ok(Value::Bool(*b)),
-        Expr::Variable(name) => vars.get(name).cloned().ok_or_else(|| format!("undefined variable '{}'", name)),
-        Expr::Negate(e) => match evaluate(e, vars)? { Value::Number(n) => Ok(Value::Number(-n)), _ => Err("unary '-' requires a number".into()) },
-        Expr::Binary(a, op, b) => {
-            let left = evaluate(a, vars)?;
-            let right = evaluate(b, vars)?;
-            match (left, op, right) {
-                (Value::Number(x), Kind::Plus, Value::Number(y)) => Ok(Value::Number(x + y)),
-                (Value::Number(x), Kind::Minus, Value::Number(y)) => Ok(Value::Number(x - y)),
-                (Value::Number(x), Kind::Star, Value::Number(y)) => Ok(Value::Number(x * y)),
-                (Value::Number(_), Kind::Slash, Value::Number(y)) if y == 0.0 => Err("division by zero".into()),
-                (Value::Number(x), Kind::Slash, Value::Number(y)) => Ok(Value::Number(x / y)),
-                (Value::String(x), Kind::Plus, Value::String(y)) => Ok(Value::String(x + &y)),
-                _ => Err("operator type mismatch".into()),
-            }
+        Expr::Number(n) => code.push(Instruction::Constant(Value::Number(*n))),
+        Expr::String(s) => code.push(Instruction::Constant(Value::String(s.clone()))),
+        Expr::Bool(b) => code.push(Instruction::Constant(Value::Bool(*b))),
+        Expr::Variable(name) => code.push(Instruction::Load(name.clone())),
+        Expr::Negate(inner) => { compile_expr(inner, code); code.push(Instruction::Negate); }
+        Expr::Binary(left, op, right) => {
+            compile_expr(left, code);
+            compile_expr(right, code);
+            code.push(match op {
+                Kind::Plus => Instruction::Add, Kind::Minus => Instruction::Subtract,
+                Kind::Star => Instruction::Multiply, Kind::Slash => Instruction::Divide,
+                _ => unreachable!("parser only creates arithmetic binary expressions"),
+            });
         }
     }
 }
-fn execute(program: &[Stmt]) -> Result<(), String> {
-    let mut variables = HashMap::new();
+fn compile(program: &[Stmt]) -> Vec<Instruction> {
+    let mut code = Vec::new();
     for statement in program {
         match statement {
-            Stmt::Let(name, expr) => { let value = evaluate(expr, &variables)?; variables.insert(name.clone(), value); },
-            Stmt::Print(expr) => println!("{}", evaluate(expr, &variables)?),
-            Stmt::Expression(expr) => { evaluate(expr, &variables)?; },
+            Stmt::Let(name, expr) => { compile_expr(expr, &mut code); code.push(Instruction::Store(name.clone())); }
+            Stmt::Print(expr) => { compile_expr(expr, &mut code); code.push(Instruction::Print); }
+            Stmt::Expression(expr) => { compile_expr(expr, &mut code); code.push(Instruction::Pop); }
         }
     }
+    code.push(Instruction::Halt);
+    code
+}
+fn apply_binary(left: Value, instruction: &Instruction, right: Value) -> Result<Value, String> {
+    match (left, instruction, right) {
+        (Value::Number(x), Instruction::Add, Value::Number(y)) => Ok(Value::Number(x + y)),
+        (Value::Number(x), Instruction::Subtract, Value::Number(y)) => Ok(Value::Number(x - y)),
+        (Value::Number(x), Instruction::Multiply, Value::Number(y)) => Ok(Value::Number(x * y)),
+        (Value::Number(_), Instruction::Divide, Value::Number(y)) if y == 0.0 => Err("division by zero".into()),
+        (Value::Number(x), Instruction::Divide, Value::Number(y)) => Ok(Value::Number(x / y)),
+        (Value::String(x), Instruction::Add, Value::String(y)) => Ok(Value::String(x + &y)),
+        _ => Err("operator type mismatch".into()),
+    }
+}
+fn run_bytecode(code: &[Instruction]) -> Result<Vec<Value>, String> {
+    let mut stack: Vec<Value> = Vec::new();
+    let mut variables: HashMap<String, Value> = HashMap::new();
+    let mut output = Vec::new();
+    for instruction in code {
+        match instruction {
+            Instruction::Constant(value) => stack.push(value.clone()),
+            Instruction::Load(name) => stack.push(variables.get(name).cloned().ok_or_else(|| format!("undefined variable '{}'", name))?),
+            Instruction::Store(name) => {
+                let value = stack.pop().ok_or("bytecode stack underflow")?;
+                variables.insert(name.clone(), value);
+            }
+            Instruction::Add | Instruction::Subtract | Instruction::Multiply | Instruction::Divide => {
+                let right = stack.pop().ok_or("bytecode stack underflow")?;
+                let left = stack.pop().ok_or("bytecode stack underflow")?;
+                stack.push(apply_binary(left, instruction, right)?);
+            }
+            Instruction::Negate => {
+                let value = stack.pop().ok_or("bytecode stack underflow")?;
+                match value { Value::Number(n) => stack.push(Value::Number(-n)), _ => return Err("unary '-' requires a number".into()) }
+            }
+            Instruction::Print => output.push(stack.pop().ok_or("bytecode stack underflow")?),
+            Instruction::Pop => { stack.pop().ok_or("bytecode stack underflow")?; }
+            Instruction::Halt => break,
+        }
+    }
+    Ok(output)
+}
+fn disassemble(code: &[Instruction]) -> String {
+    code.iter().enumerate().map(|(i, instruction)| format!("{:04} {:?}", i, instruction)).collect::<Vec<_>>().join("\n")
+}
+fn execute(program: &[Stmt]) -> Result<(), String> {
+    let code = compile(program);
+    for value in run_bytecode(&code)? { println!("{}", value); }
     Ok(())
 }
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().collect();
-    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.1.0"); return Ok(()); }
-    if args.len() != 3 || (args[1] != "run" && args[1] != "check") {
-        return Err("usage: ovc run <file.ov> | ovc check <file.ov> | ovc --version".into());
+    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") { println!("OV compiler 0.2.0 (bytecode VM)"); return Ok(()); }
+    if args.len() != 3 || !["run", "check", "bytecode"].contains(&args[1].as_str()) {
+        return Err("usage: ovc run <file.ov> | ovc check <file.ov> | ovc bytecode <file.ov> | ovc --version".into());
     }
     let source = fs::read_to_string(&args[2]).map_err(|e| format!("cannot read '{}': {}", args[2], e))?;
     let tokens = Lexer::new(&source).scan()?;
     let program = Parser::new(tokens).parse()?;
-    if args[1] == "run" { execute(&program)?; } else { println!("OK: {} parsed successfully", args[2]); }
+    match args[1].as_str() {
+        "run" => execute(&program)?,
+        "check" => println!("OK: {} parsed successfully", args[2]),
+        "bytecode" => println!("{}", disassemble(&compile(&program))),
+        _ => unreachable!(),
+    }
     Ok(())
 }
 fn main() {
@@ -196,84 +251,62 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     fn parse(source: &str) -> Result<Vec<Stmt>, String> {
         let tokens = Lexer::new(source).scan()?;
         Parser::new(tokens).parse()
     }
-
     fn eval_print(source: &str) -> Result<Value, String> {
         let program = parse(source)?;
-        match program.first() {
-            Some(Stmt::Print(expr)) => evaluate(expr, &HashMap::new()),
-            _ => Err("expected print statement".into()),
-        }
+        let code = compile(&program);
+        run_bytecode(&code)?.into_iter().next().ok_or_else(|| "expected print output".into())
     }
-
-    #[test]
-    fn arithmetic_obeys_operator_precedence() {
-        assert!(matches!(eval_print("print(2 + 3 * 4);").unwrap(), Value::Number(n) if n == 14.0));
+    #[test] fn arithmetic_obeys_operator_precedence() {
+        assert_eq!(eval_print("print(2 + 3 * 4);").unwrap(), Value::Number(14.0));
     }
-
-    #[test]
-    fn parentheses_override_precedence() {
-        assert!(matches!(eval_print("print((2 + 3) * 4);").unwrap(), Value::Number(n) if n == 20.0));
+    #[test] fn parentheses_override_precedence() {
+        assert_eq!(eval_print("print((2 + 3) * 4);").unwrap(), Value::Number(20.0));
     }
-
-    #[test]
-    fn unary_minus_is_supported() {
-        assert!(matches!(eval_print("print(-5 + 2);").unwrap(), Value::Number(n) if n == -3.0));
+    #[test] fn unary_minus_is_supported() {
+        assert_eq!(eval_print("print(-5 + 2);").unwrap(), Value::Number(-3.0));
     }
-
-    #[test]
-    fn strings_can_be_concatenated() {
-        assert!(matches!(eval_print(r#"print("hello " + "OV");"#).unwrap(), Value::String(s) if s == "hello OV"));
+    #[test] fn strings_can_be_concatenated() {
+        assert_eq!(eval_print(r#"print("hello " + "OV");"#).unwrap(), Value::String("hello OV".into()));
     }
-
-    #[test]
-    fn booleans_are_recognized() {
-        assert!(matches!(eval_print("print(true);").unwrap(), Value::Bool(true)));
-        assert!(matches!(eval_print("print(false);").unwrap(), Value::Bool(false)));
+    #[test] fn booleans_are_recognized() {
+        assert_eq!(eval_print("print(true);").unwrap(), Value::Bool(true));
+        assert_eq!(eval_print("print(false);").unwrap(), Value::Bool(false));
     }
-
-    #[test]
-    fn division_by_zero_returns_an_error() {
+    #[test] fn division_by_zero_returns_an_error() {
         assert_eq!(eval_print("print(10 / 0);").unwrap_err(), "division by zero");
     }
-
-    #[test]
-    fn undefined_variables_return_an_error() {
+    #[test] fn undefined_variables_return_an_error() {
         assert!(eval_print("print(missing);").unwrap_err().contains("undefined variable"));
     }
-
-    #[test]
-    fn mixed_operand_types_return_an_error() {
+    #[test] fn mixed_operand_types_return_an_error() {
         assert_eq!(eval_print(r#"print("value " + 2);"#).unwrap_err(), "operator type mismatch");
     }
-
-    #[test]
-    fn unterminated_strings_are_rejected() {
+    #[test] fn unterminated_strings_are_rejected() {
         assert!(Lexer::new(r#"print("unfinished);"#).scan().unwrap_err().contains("unterminated string"));
     }
-
-    #[test]
-    fn invalid_characters_are_rejected() {
+    #[test] fn invalid_characters_are_rejected() {
         assert!(Lexer::new("print(@);").scan().unwrap_err().contains("unexpected character"));
     }
-
-    #[test]
-    fn declarations_and_comments_parse() {
+    #[test] fn declarations_and_comments_parse() {
         let program = parse("// comment\nlet answer = 40 + 2;\nprint(answer);").unwrap();
         assert_eq!(program.len(), 2);
     }
-
-    #[test]
-    fn missing_semicolon_is_rejected() {
+    #[test] fn missing_semicolon_is_rejected() {
         assert!(parse("print(42)").unwrap_err().contains("expected ';'"));
     }
-
-    #[test]
-    fn escaped_newline_is_preserved() {
-        assert!(matches!(eval_print(r#"print("a\nb");"#).unwrap(), Value::String(s) if s == "a\nb"));
+    #[test] fn escaped_newline_is_preserved() {
+        assert_eq!(eval_print(r#"print("a\nb");"#).unwrap(), Value::String("a\nb".into()));
+    }
+    #[test] fn compiler_emits_halt_instruction() {
+        let code = compile(&parse("print(1);").unwrap());
+        assert!(matches!(code.last(), Some(Instruction::Halt)));
+    }
+    #[test] fn bytecode_vm_executes_multiple_statements() {
+        let program = parse("let x = 6 * 7; print(x); print(x + 1);").unwrap();
+        assert_eq!(run_bytecode(&compile(&program)).unwrap(), vec![Value::Number(42.0), Value::Number(43.0)]);
     }
 }

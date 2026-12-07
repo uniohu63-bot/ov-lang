@@ -1,42 +1,29 @@
-# OV language design
+# OV language design and status
 
-## Priorities
+## Current implementation
+- Rust-hosted lexer and parser for literals, variables, arithmetic, and print statements.
+- Stack-bytecode compiler with constant, load/store, arithmetic, print, pop, and halt instructions.
+- Bytecode virtual machine with runtime checks for missing variables, invalid operand types, and division by zero.
+- `ovc run` compiles source into bytecode in memory and executes it.
+- `ovc bytecode` prints a readable instruction listing. It is currently a diagnostic listing, not a serialized executable format.
 
-1. Small runtime and low idle resource use.
-2. Predictable execution and clear errors.
-3. Native compilation as a later milestone.
-4. No GPU dependency for ordinary programs.
-5. Portable builds, including Android.
-6. Efficient networking without forcing a heavyweight async runtime on every program.
+## Design priorities
+1. Keep the runtime small and avoid mandatory GPU use.
+2. Prefer predictable behavior and explicit errors.
+3. Measure startup time, CPU, peak memory, and allocations independently.
+4. Define semantics and tests before optimization.
+5. Support portable builds, including Android, after CI validation.
 
-## Memory strategy
-
-- Prefer value types and explicit ownership rules.
-- Avoid hidden background threads and implicit heavyweight services.
-- Keep allocations visible and measurable.
-- Do not promise memory safety until the type and ownership model is implemented and tested.
-
-## Performance strategy
-
-- Start with correctness tests and reproducible benchmarks.
-- Profile CPU, peak memory, allocations and startup time separately.
-- Move from the prototype interpreter toward bytecode or native code after semantics are stable.
-- GPU acceleration is optional and not intended for ordinary control flow or HTTP clients.
-
-## Reliability strategy
-
-- Define behavior before optimizing.
-- Add parser, runtime, fuzz and cross-platform tests.
-- Use checked error paths.
-- Publish compatibility guarantees only after testing.
-
-## Milestones
-
-- [x] Lexer, parser and basic evaluator prototype
-- [ ] Automated unit and integration tests
-- [ ] Functions, scopes and control flow
+## Roadmap
+- [x] Lexer, parser, basic evaluator prototype
+- [x] Stack-bytecode compiler and VM for current language subset
+- [ ] Persisted, versioned bytecode format and loader
+- [ ] Automated integration and fuzz testing
+- [ ] Functions, lexical scopes, and control flow
 - [ ] Static type checker
-- [ ] Bytecode VM
-- [ ] Native backend
+- [ ] Bytecode optimizer
+- [ ] Native code backend
 - [ ] Standard library and HTTP client
 - [ ] Android release builds and resource benchmarks
+
+OV does not yet guarantee memory safety, native compilation, or performance superiority over other languages.
