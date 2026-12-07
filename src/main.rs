@@ -164,6 +164,7 @@ impl std::fmt::Display for Value {
             Value::Number(n) => write!(f, "{}", n),
             Value::String(s) => write!(f, "{}", s),
             Value::Bool(b) => write!(f, "{}", b),
+            Value::Array(items) => write!(f, "[{}]", items.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", ")),
         }
     }
 }
@@ -180,6 +181,9 @@ fn compile_expr(expr: &Expr, code: &mut Vec<Instruction>) {
         Expr::String(s) => code.push(Instruction::Constant(Value::String(s.clone()))),
         Expr::Bool(b) => code.push(Instruction::Constant(Value::Bool(*b))),
         Expr::Variable(name) => code.push(Instruction::Load(name.clone())),
+        Expr::Array(items) => { for item in items { compile_expr(item, code); } code.push(Instruction::BuildArray(items.len())); },
+        Expr::Index(array, index) => { compile_expr(array, code); compile_expr(index, code); code.push(Instruction::Index); },
+        Expr::Call(name, args) => { for arg in args { compile_expr(arg, code); } code.push(Instruction::CallBuiltin(name.clone(), args.len())); },
         Expr::Array(items) => { for item in items { compile_expr(item, code); } code.push(Instruction::BuildArray(items.len())); },
         Expr::Index(array, index) => { compile_expr(array, code); compile_expr(index, code); code.push(Instruction::Index); },
         Expr::Call(name, args) => { for arg in args { compile_expr(arg, code); } code.push(Instruction::CallBuiltin(name.clone(), args.len())); },
@@ -221,6 +225,18 @@ fn apply_binary(left: Value, instruction: &Instruction, right: Value) -> Result<
         _ => Err("operator type mismatch".into()),
     }
 }
+fn call_builtin(name: &str, args: Vec<Value>) -> Result<Value, String> {
+    let arity = |n: usize| if args.len() == n { Ok(()) } else { Err(format!("{} expects {} argument(s), got {}", name, n, args.len())) };
+    match name {
+        "len" => { arity(1)?; match &args[0] { Value::Array(v) => Ok(Value::Number(v.len() as f64)), Value::String(v) => Ok(Value::Number(v.chars().count() as f64)), _ => Err("len expects an array or string".into()) } }
+        "str" => { arity(1)?; Ok(Value::String(args[0].to_string())) }
+        "type" => { arity(1)?; Ok(Value::String(match &args[0] { Value::Number(_) => "number", Value::String(_) => "string", Value::Bool(_) => "bool", Value::Array(_) => "array" }.into())) }
+        "number" => { arity(1)?; match &args[0] { Value::Number(n) => Ok(Value::Number(*n)), Value::String(s) => s.parse::<f64>().map(Value::Number).map_err(|_| "number could not parse string".into()), _ => Err("number expects a number or numeric string".into()) } }
+        "abs" | "sqrt" | "floor" | "ceil" | "round" => { arity(1)?; let n = match args[0] { Value::Number(n) => n, _ => return Err(format!("{} expects a number", name)) }; let result = match name { "abs" => n.abs(), "sqrt" if n >= 0.0 => n.sqrt(), "sqrt" => return Err("sqrt requires a non-negative number".into()), "floor" => n.floor(), "ceil" => n.ceil(), _ => n.round() }; Ok(Value::Number(result)) }
+        "min" | "max" => { arity(2)?; let (a,b) = match (&args[0],&args[1]) { (Value::Number(a),Value::Number(b)) => (*a,*b), _ => return Err(format!("{} expects two numbers", name)) }; Ok(Value::Number(if name == "min" { a.min(b) } else { a.max(b) })) }
+        _ => Err(format!("unknown function '{}'", name))
+    }
+}
 fn run_bytecode(code: &[Instruction]) -> Result<Vec<Value>, String> {
     let mut stack: Vec<Value> = Vec::new();
     let mut variables: HashMap<String, Value> = HashMap::new();
@@ -238,6 +254,9 @@ fn run_bytecode(code: &[Instruction]) -> Result<Vec<Value>, String> {
                 let left = stack.pop().ok_or("bytecode stack underflow")?;
                 stack.push(apply_binary(left, instruction, right)?);
             }
+            Instruction::BuildArray(count) => { if stack.len() < *count { return Err("bytecode stack underflow".into()); } let start = stack.len() - count; let values = stack.drain(start..).collect(); stack.push(Value::Array(values)); }
+            Instruction::Index => { let index = stack.pop().ok_or("bytecode stack underflow")?; let array = stack.pop().ok_or("bytecode stack underflow")?; let i = match index { Value::Number(n) if n >= 0.0 && n.fract() == 0.0 => n as usize, _ => return Err("array index must be a non-negative integer".into()) }; match array { Value::Array(items) => stack.push(items.get(i).cloned().ok_or_else(|| format!("array index {} out of bounds", i))?), _ => return Err("indexing requires an array".into()) } }
+            Instruction::CallBuiltin(name, count) => { if stack.len() < *count { return Err("bytecode stack underflow".into()); } let start = stack.len() - count; let args: Vec<Value> = stack.drain(start..).collect(); stack.push(call_builtin(name, args)?); }
             Instruction::Negate => {
                 let value = stack.pop().ok_or("bytecode stack underflow")?;
                 match value { Value::Number(n) => stack.push(Value::Number(-n)), _ => return Err("unary '-' requires a number".into()) }
@@ -360,6 +379,9 @@ mod tests {
     #[test] fn modulo_by_zero_returns_an_error() {
         assert_eq!(eval_print("print(9 % 0);").unwrap_err(), "modulo by zero");
     }
+    #[test] fn arrays_and_array_indexing_work() { assert_eq!(eval_print("print([10, 20, 30][1]);").unwrap(), Value::Number(20.0)); }
+    #[test] fn standard_library_functions_work() { assert_eq!(eval_print("print(len([1, 2, 3]) + sqrt(16));").unwrap(), Value::Number(7.0)); assert_eq!(eval_print("print(type(42));").unwrap(), Value::String("number".into())); }
+    #[test] fn array_index_bounds_are_checked() { assert!(eval_print("print([1][2]);").unwrap_err().contains("out of bounds")); }
     #[test] fn compiler_emits_halt_instruction() {
         let code = compile(&parse("print(1);").unwrap());
         assert!(matches!(code.last(), Some(Instruction::Halt)));
